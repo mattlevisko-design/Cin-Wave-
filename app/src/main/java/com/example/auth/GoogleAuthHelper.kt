@@ -4,7 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
@@ -16,6 +18,7 @@ import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
+import java.security.MessageDigest
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -30,6 +33,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -94,17 +98,24 @@ fun attemptAutoSignIn(
     }
 }
 
+private const val REGISTERED_DEBUG_SHA1 = "C7:31:44:E6:E6:2C:72:8B:4F:31:10:B2:9E:68:E2:76:5E:AF:F8:61"
+
 fun onGoogleSignInClicked(
     context: Context,
     credentialManager: CredentialManager,
     scope: CoroutineScope,
     forceAccountPicker: Boolean = false,
+    previousJob: Job? = null,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     onAuthCancelled: () -> Unit = {}
 ): Job? {
     val activity = context.findActivity() ?: run {
         onAuthError("Impossible de lancer la connexion Google sans contexte d'activité.")
+        return null
+    }
+    if (activity.isFinishing || activity.isDestroyed) {
+        onAuthError("Impossible de lancer la connexion Google : l'écran est en cours de fermeture.")
         return null
     }
     val clientId = try {
@@ -125,6 +136,7 @@ fun onGoogleSignInClicked(
 
     return scope.launch {
         try {
+            previousJob?.cancelAndJoin()
             if (forceAccountPicker) {
                 try {
                     credentialManager.clearCredentialState(ClearCredentialStateRequest())
@@ -162,14 +174,26 @@ fun onGoogleSignInClicked(
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
             val msg = e.message.orEmpty()
+            val sha1 = getAppSigningSha1(activity)
             val looksLikeConfigError = msg.contains("developer", ignoreCase = true) ||
                 msg.contains("28444") ||
+                msg.contains("28436") ||
                 msg.contains("10:") ||
                 msg.contains("sha", ignoreCase = true)
-            if (looksLikeConfigError) {
-                onAuthError("Erreur de configuration Google Sign-In (certificat SHA / OAuth non reconnu).")
-            } else {
-                onAuthCancelled()
+            val hasMismatchedSha1 = sha1 != null && !sha1.equals(REGISTERED_DEBUG_SHA1, ignoreCase = true)
+            when {
+                looksLikeConfigError -> {
+                    val shaSuffix = if (sha1 != null) " SHA-1 de cet APK : $sha1" else ""
+                    onAuthError("Erreur de configuration Google Sign-In (certificat SHA / OAuth non reconnu).$shaSuffix")
+                }
+                hasMismatchedSha1 -> {
+                    onAuthError(
+                        "Connexion Google refusée ou annulée : la signature SHA-1 de cet APK ($sha1) ne correspond pas à la clé enregistrée dans Firebase. Recompilez avec le keystore d'origine ou ajoutez ce SHA-1 dans la console Firebase."
+                    )
+                }
+                else -> {
+                    onAuthCancelled()
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -190,13 +214,33 @@ fun onGoogleSignInClicked(
             onAuthError(mapFirebaseAuthErrorFr(e))
         } catch (e: GetCredentialException) {
             Log.e("Auth", "Google Credential error (${e.type}): ${e.message}", e)
-            onAuthError(mapCredentialErrorFr(e))
+            onAuthError(mapCredentialErrorFr(e, getAppSigningSha1(activity)))
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
             onAuthError("Échec de la connexion Google : ${e.localizedMessage ?: "erreur inconnue."}")
         }
     }
 }
+
+@Suppress("DEPRECATION")
+private fun getAppSigningSha1(context: Context): String? = runCatching {
+    val pm = context.packageManager
+    val pkg = context.packageName
+    val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
+        val signingInfo = info.signingInfo ?: return null
+        val signatures = if (signingInfo.hasMultipleSigners()) {
+            signingInfo.apkContentsSigners
+        } else {
+            signingInfo.signingCertificateHistory
+        }
+        signatures?.firstOrNull()?.toByteArray()
+    } else {
+        pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES).signatures?.firstOrNull()?.toByteArray()
+    } ?: return null
+    val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+    digest.joinToString(":") { "%02X".format(it) }
+}.getOrNull()
 
 private fun mapFirebaseAuthErrorFr(e: FirebaseAuthException): String = when (e.errorCode) {
     "ERROR_OPERATION_NOT_ALLOWED" ->
@@ -211,11 +255,12 @@ private fun mapFirebaseAuthErrorFr(e: FirebaseAuthException): String = when (e.e
         "Échec d'authentification Firebase (${e.errorCode})."
 }
 
-private fun mapCredentialErrorFr(e: GetCredentialException): String {
+private fun mapCredentialErrorFr(e: GetCredentialException, sha1: String?): String {
     val msg = e.message.orEmpty()
+    val shaSuffix = if (sha1 != null) " SHA-1 de cet APK : $sha1" else ""
     return when {
-        msg.contains("28444") || msg.contains("developer", ignoreCase = true) || msg.contains("10:") ->
-            "Configuration OAuth Google invalide pour cet APK (empreinte SHA-1/SHA-256 ou package non associé)."
+        msg.contains("28444") || msg.contains("28436") || msg.contains("developer", ignoreCase = true) || msg.contains("10:") ->
+            "Configuration OAuth Google invalide pour cet APK (empreinte SHA-1/SHA-256 ou package non associé).$shaSuffix"
         msg.contains("16:") || msg.contains("reauth", ignoreCase = true) ->
             "La session Google a besoin d'être reconnectée dans les paramètres de l'appareil."
         msg.contains("network", ignoreCase = true) ->
