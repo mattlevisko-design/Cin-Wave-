@@ -40,7 +40,7 @@ jobs:
       - name: Install Android SDK platform
         run: |
           sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-37"
+          sdkmanager "platform-tools" "platforms;android-37.0"
 
       - name: Build CineWave
         run: ./gradlew :application:assembleDebug --stacktrace
