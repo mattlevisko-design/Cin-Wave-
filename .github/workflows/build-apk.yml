@@ -6,36 +6,50 @@ on:
   push:
     branches:
       - main
+      - principal
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      - name: Configure Android SDK
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager introuvable"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-37"
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build APK
+      - name: Build CineWave
         run: |
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew assembleDebug
-          else
-            echo "ERREUR : gradlew introuvable"
+          if [ ! -f "./gradlew" ]; then
+            echo "Fichier gradlew introuvable à la racine"
             exit 1
           fi
+          chmod +x ./gradlew
+          ./gradlew :application:assembleDebug
 
-      - name: Upload APK
+      - name: Upload CineWave APK
         uses: actions/upload-artifact@v4
         with:
           name: CineWave-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: application/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
