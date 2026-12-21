@@ -8,6 +8,7 @@ import com.example.data.model.CineWaveGenres
 import com.example.data.model.Episode
 import com.example.data.model.FavoriteItem
 import com.example.data.model.HistoryEntry
+import com.example.data.model.MediaCollection
 import com.example.data.model.MediaType
 import com.example.data.model.PlaybackRequest
 import com.example.data.model.UiState
@@ -100,6 +101,17 @@ class CineWaveViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT), emptyList())
 
     val publishedCatalog: StateFlow<List<CatalogItem>> = catalogItems
+        .map { list -> list.filter { it.published } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT), emptyList())
+
+    val mediaCollections: StateFlow<List<MediaCollection>> = isAdmin
+        .flatMapLatest { admin ->
+            repository.observeCollections(isAdmin = admin, userId = currentUserId)
+                .catch { error -> unwrapOrRethrow(error, "collections") }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT), emptyList())
+
+    val publishedCollections: StateFlow<List<MediaCollection>> = mediaCollections
         .map { list -> list.filter { it.published } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT), emptyList())
 
@@ -472,6 +484,44 @@ class CineWaveViewModel(
                     _toastMessage.value = if (makeAdmin) "Promu administrateur." else "Droits administrateur retirés."
                 }
                 .onFailure { _toastMessage.value = friendlyFirestoreMessage(it) }
+        }
+    }
+
+    fun saveCollection(collection: MediaCollection, onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            repository.saveCollection(collection)
+                .onSuccess {
+                    _toastMessage.value = if (collection.id.isBlank()) "Collection créée." else "Collection mise à jour."
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _toastMessage.value = friendlyFirestoreMessage(err)
+                }
+            _isBusy.value = false
+        }
+    }
+
+    fun deleteCollection(collectionId: String) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            repository.deleteCollection(collectionId)
+                .onSuccess { _toastMessage.value = "Collection supprimée." }
+                .onFailure { err -> _toastMessage.value = friendlyFirestoreMessage(err) }
+            _isBusy.value = false
+        }
+    }
+
+    fun toggleCollectionPublished(collection: MediaCollection) {
+        val nextPublished = !collection.published
+        viewModelScope.launch {
+            _isBusy.value = true
+            repository.saveCollection(collection.copy(published = nextPublished))
+                .onSuccess {
+                    _toastMessage.value = if (nextPublished) "Collection publiée sur l'accueil." else "Collection masquée."
+                }
+                .onFailure { err -> _toastMessage.value = friendlyFirestoreMessage(err) }
+            _isBusy.value = false
         }
     }
 

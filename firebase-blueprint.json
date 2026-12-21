@@ -137,6 +137,22 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "mediaId", "mediaTitle", "genre", "mediaType", "minutesWatched", "createdAt"]
+    },
+    "MediaCollection": {
+      "title": "MediaCollection",
+      "description": "Admin-curated thematic collection or playlist referencing catalog items.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "mediaIds": { "type": "array" },
+        "published": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "published", "ownerId", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -167,6 +183,10 @@
     "/watch_stats/{statId}": {
       "schema": { "$ref": "#/entities/WatchStat" },
       "description": "Aggregatable viewing session metrics for admin dashboard."
+    },
+    "/collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/MediaCollection" },
+      "description": "Curated editorial movie and series collections displayed on Home."
     }
   }
 }

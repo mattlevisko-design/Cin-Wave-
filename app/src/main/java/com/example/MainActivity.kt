@@ -196,6 +196,8 @@ private fun CineWaveMainShell(
     val catalogState by viewModel.catalogState.collectAsStateWithLifecycle()
     val catalogItems by viewModel.catalogItems.collectAsStateWithLifecycle()
     val publishedCatalog by viewModel.publishedCatalog.collectAsStateWithLifecycle()
+    val mediaCollections by viewModel.mediaCollections.collectAsStateWithLifecycle()
+    val publishedCollections by viewModel.publishedCollections.collectAsStateWithLifecycle()
     val recommended by viewModel.recommendedItems.collectAsStateWithLifecycle()
     val continueWatching by viewModel.continueWatching.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
@@ -275,6 +277,7 @@ private fun CineWaveMainShell(
                 when (currentTab) {
                     CineWaveTab.HOME -> HomeScreen(
                         catalog = publishedCatalog,
+                        collections = publishedCollections,
                         recommended = recommended,
                         continueWatching = continueWatching,
                         favoriteIds = favoriteIds,
@@ -340,6 +343,7 @@ private fun CineWaveMainShell(
                         AdminScreen(
                             currentUserId = viewModel.currentUserId,
                             catalog = catalogItems,
+                            collections = mediaCollections,
                             users = adminUsers,
                             watchStats = adminWatchStats,
                             observeEpisodes = viewModel::observeSeriesEpisodesForAdmin,
@@ -348,6 +352,9 @@ private fun CineWaveMainShell(
                             onTogglePublished = viewModel::toggleCatalogItemPublished,
                             onSaveEpisode = viewModel::saveEpisode,
                             onDeleteEpisode = viewModel::deleteEpisode,
+                            onSaveCollection = viewModel::saveCollection,
+                            onDeleteCollection = viewModel::deleteCollection,
+                            onToggleCollectionPublished = viewModel::toggleCollectionPublished,
                             onPreviewSource = { title, src -> viewModel.startPreviewPlayback(title, src) },
                             onToggleUserActive = viewModel::toggleUserActive,
                             onToggleUserRole = viewModel::toggleUserRole

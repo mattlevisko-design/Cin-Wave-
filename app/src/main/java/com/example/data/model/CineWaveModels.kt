@@ -256,6 +256,20 @@ data class WatchStat(
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+data class MediaCollection(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val description: String = "",
+    val mediaIds: List<String> = emptyList(),
+    val published: Boolean = true,
+    val sortOrder: Long = 0L,
+    val ownerId: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
 data class PlaybackRequest(
     val mediaId: String,
     val title: String,

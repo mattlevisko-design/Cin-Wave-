@@ -17,19 +17,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Login
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,7 +59,9 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.auth.attemptAutoSignIn
+import com.example.auth.findActivity
 import com.example.auth.onGoogleSignInClicked
+import com.example.auth.openAddGoogleAccount
 import com.example.ui.components.CineWaveBrandLogo
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.OutlineSubtle
@@ -60,6 +69,7 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VoidObsidian
 import com.example.ui.theme.WaveCrimson
 import com.example.ui.theme.WaveCyan
+import kotlinx.coroutines.Job
 
 @Composable
 fun AuthScreen(
@@ -67,12 +77,16 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        CredentialManager.create(context.findActivity() ?: context)
+    }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var autoSignInJob by remember { mutableStateOf<Job?>(null) }
+    var interactiveSignInJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(Unit) {
-        attemptAutoSignIn(
+        autoSignInJob = attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
             scope = scope,
@@ -109,7 +123,8 @@ fun AuthScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 28.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 24.dp)
                 .widthIn(max = 520.dp)
                 .align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -183,9 +198,14 @@ fun AuthScreen(
 
                 Button(
                     onClick = {
+                        if (isLoading) return@Button
+                        // Cancel any in-flight silent startup request so Credential Manager does not cancel both.
+                        autoSignInJob?.cancel()
+                        autoSignInJob = null
+                        interactiveSignInJob?.cancel()
                         errorMessage = null
                         isLoading = true
-                        onGoogleSignInClicked(
+                        interactiveSignInJob = onGoogleSignInClicked(
                             context = context,
                             credentialManager = credentialManager,
                             scope = scope,
@@ -232,7 +252,109 @@ fun AuthScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (isLoading) return@OutlinedButton
+                        autoSignInJob?.cancel()
+                        autoSignInJob = null
+                        interactiveSignInJob?.cancel()
+                        errorMessage = null
+                        isLoading = true
+                        interactiveSignInJob = onGoogleSignInClicked(
+                            context = context,
+                            credentialManager = credentialManager,
+                            scope = scope,
+                            forceAccountPicker = true,
+                            onAuthSuccess = {
+                                isLoading = false
+                                onAuthSuccess()
+                            },
+                            onAuthError = { msg ->
+                                isLoading = false
+                                errorMessage = msg
+                            },
+                            onAuthCancelled = {
+                                isLoading = false
+                            }
+                        )
+                    },
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = GlassSurface.copy(alpha = 0.5f),
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("google_switch_account_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SwitchAccount,
+                        contentDescription = null,
+                        tint = WaveCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Utiliser un autre compte Google",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = {
+                        errorMessage = null
+                        openAddGoogleAccount(
+                            context = context,
+                            onError = { msg -> errorMessage = msg }
+                        )
+                    },
+                    enabled = !isLoading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("create_google_account_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PersonAdd,
+                        contentDescription = null,
+                        tint = WaveCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Créer un compte Google",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = WaveCyan
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = GlassSurface.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Ce projet Firebase accepte actuellement Google Sign-In. Pour activer E-mail/mot de passe ou d'autres modes, activez-les dans la console Firebase → Authentication.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 Text(
                     text = "Contenus exclusivement autorisés · Comptes protégés",
                     style = MaterialTheme.typography.bodySmall,

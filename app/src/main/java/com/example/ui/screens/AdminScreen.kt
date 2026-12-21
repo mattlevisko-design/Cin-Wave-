@@ -48,10 +48,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
@@ -79,6 +79,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.CatalogItem
 import com.example.data.model.CineWaveGenres
 import com.example.data.model.Episode
+import com.example.data.model.MediaCollection
 import com.example.data.model.MediaType
 import com.example.data.model.UserProfile
 import com.example.data.model.VideoSource
@@ -103,6 +104,7 @@ import kotlinx.coroutines.launch
 fun AdminScreen(
     currentUserId: String,
     catalog: List<CatalogItem>,
+    collections: List<MediaCollection>,
     users: List<UserProfile>,
     watchStats: List<WatchStat>,
     observeEpisodes: (String) -> Flow<List<Episode>>,
@@ -111,6 +113,9 @@ fun AdminScreen(
     onTogglePublished: (CatalogItem) -> Unit,
     onSaveEpisode: (String, Episode, () -> Unit) -> Unit,
     onDeleteEpisode: (String, String) -> Unit,
+    onSaveCollection: (MediaCollection, () -> Unit) -> Unit,
+    onDeleteCollection: (String) -> Unit,
+    onToggleCollectionPublished: (MediaCollection) -> Unit,
     onPreviewSource: (String, VideoSource) -> Unit,
     onToggleUserActive: (UserProfile, Boolean) -> Unit,
     onToggleUserRole: (UserProfile, Boolean) -> Unit
@@ -124,6 +129,9 @@ fun AdminScreen(
     var showAddChooser by remember { mutableStateOf(false) }
     var pendingDeleteItem by remember { mutableStateOf<CatalogItem?>(null) }
     var pendingDeleteEpisode by remember { mutableStateOf<Episode?>(null) }
+    var editingCollection by remember { mutableStateOf<MediaCollection?>(null) }
+    var showNewCollectionDialog by remember { mutableStateOf(false) }
+    var pendingDeleteCollection by remember { mutableStateOf<MediaCollection?>(null) }
     var pendingMediaType by remember { mutableStateOf<MediaType?>(null) }
     var preloadedCatalogVideo by remember { mutableStateOf<ImportedGalleryVideo?>(null) }
 
@@ -210,13 +218,16 @@ fun AdminScreen(
     Scaffold(
         containerColor = VoidObsidian,
         floatingActionButton = {
-            if (selectedTab == 1 || (selectedTab == 2 && selectedSeriesId != null)) {
+            if (selectedTab == 1 || (selectedTab == 2 && selectedSeriesId != null) || selectedTab == 3) {
                 FloatingActionButton(
                     onClick = {
-                        if (selectedTab == 1) {
-                            showAddChooser = true
-                        } else {
-                            launchEpisodeGallery()
+                        when (selectedTab) {
+                            1 -> showAddChooser = true
+                            2 -> launchEpisodeGallery()
+                            3 -> {
+                                editingCollection = null
+                                showNewCollectionDialog = true
+                            }
                         }
                     },
                     containerColor = WaveCrimson,
@@ -225,7 +236,10 @@ fun AdminScreen(
                         .padding(bottom = 84.dp)
                         .testTag("admin_fab_add")
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Ajouter depuis la galerie")
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = if (selectedTab == 3) "Nouvelle collection" else "Ajouter depuis la galerie"
+                    )
                 }
             }
         }
@@ -255,8 +269,9 @@ fun AdminScreen(
                 }
             }
 
-            TabRow(
+            ScrollableTabRow(
                 selectedTabIndex = selectedTab,
+                edgePadding = 8.dp,
                 containerColor = VoidObsidian,
                 contentColor = Color.White,
                 indicator = { tabPositions ->
@@ -266,7 +281,7 @@ fun AdminScreen(
                     )
                 }
             ) {
-                listOf("Stats", "Catalogue", "Séries", "Utilisateurs").forEachIndexed { idx, label ->
+                listOf("Stats", "Catalogue", "Séries", "Collections", "Utilisateurs").forEachIndexed { idx, label ->
                     Tab(
                         selected = selectedTab == idx,
                         onClick = { selectedTab = idx },
@@ -321,7 +336,18 @@ fun AdminScreen(
                         onDeleteEpisodeRequest = { ep -> pendingDeleteEpisode = ep }
                     )
                 }
-                3 -> AdminUsersTab(
+                3 -> AdminCollectionsTab(
+                    collections = collections,
+                    catalog = catalog,
+                    onAddClick = {
+                        editingCollection = null
+                        showNewCollectionDialog = true
+                    },
+                    onEdit = { editingCollection = it },
+                    onTogglePublished = onToggleCollectionPublished,
+                    onDeleteRequest = { pendingDeleteCollection = it }
+                )
+                4 -> AdminUsersTab(
                     currentUserId = currentUserId,
                     users = users,
                     onToggleActive = onToggleUserActive,
@@ -527,6 +553,59 @@ fun AdminScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteEpisode = null }, modifier = Modifier.height(48.dp)) {
+                    Text("Annuler", color = TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (showNewCollectionDialog || editingCollection != null) {
+        CollectionEditorDialog(
+            initial = editingCollection,
+            catalog = catalog,
+            onDismiss = {
+                showNewCollectionDialog = false
+                editingCollection = null
+            },
+            onSave = { col ->
+                onSaveCollection(col) {
+                    showNewCollectionDialog = false
+                    editingCollection = null
+                }
+            }
+        )
+    }
+
+    val colToDelete = pendingDeleteCollection
+    if (colToDelete != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteCollection = null },
+            containerColor = ElevatedCard,
+            title = { Text("Supprimer cette collection ?", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Voulez-vous vraiment supprimer la collection « ${colToDelete.title} » ? Les films et séries resteront dans le catalogue.",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val id = colToDelete.id
+                        pendingDeleteCollection = null
+                        onDeleteCollection(id)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = WaveCrimson,
+                        contentColor = VoidObsidian
+                    ),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text("Supprimer", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteCollection = null }, modifier = Modifier.height(48.dp)) {
                     Text("Annuler", color = TextSecondary)
                 }
             }

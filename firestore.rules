@@ -151,6 +151,17 @@ service cloud.firestore {
         && isValidTimestampField(data.createdAt);
     }
 
+    function isValidMediaCollection(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && (!('description' in data) || (data.description is string && data.description.size() <= 400))
+        && (!('mediaIds' in data) || (data.mediaIds is list && data.mediaIds.size() <= 30 && (data.mediaIds.size() == 0 || data.mediaIds[0] is string)))
+        && data.published is bool
+        && (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 999))
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && isValidTimestampField(data.createdAt)
+        && isValidTimestampField(data.updatedAt);
+    }
+
     // --- /admins/{adminUid} ---
     match /admins/{adminUid} {
       allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
@@ -273,6 +284,26 @@ service cloud.firestore {
         && incoming().keys().hasOnly(['userId', 'mediaId', 'mediaTitle', 'genre', 'mediaType', 'minutesWatched', 'createdAt'])
         && isValidWatchStat(incoming());
       allow delete: if isAdmin() && isValidId(statId);
+    }
+
+    // --- /collections/{collectionId} ---
+    match /collections/{collectionId} {
+      allow get: if isSignedIn() && isValidId(collectionId) && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (existing().published == true || isAdmin());
+
+      allow create: if isAdmin() && isValidId(collectionId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().keys().hasAll(['title', 'published', 'ownerId', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['title', 'description', 'mediaIds', 'published', 'sortOrder', 'ownerId', 'createdAt', 'updatedAt'])
+        && isValidMediaCollection(incoming());
+
+      allow update: if isAdmin() && isValidId(collectionId)
+        && isValidMediaCollection(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'mediaIds', 'published', 'sortOrder', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(collectionId);
     }
   }
 }

@@ -4,6 +4,7 @@ import com.example.data.model.CatalogItem
 import com.example.data.model.Episode
 import com.example.data.model.FavoriteItem
 import com.example.data.model.HistoryEntry
+import com.example.data.model.MediaCollection
 import com.example.data.model.MediaType
 import com.example.data.model.UserProfile
 import com.example.data.model.WatchStat
@@ -661,6 +662,87 @@ class CineWaveRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- EDITORIAL COLLECTIONS (/collections/{collectionId}) ---
+
+    fun observeCollections(isAdmin: Boolean, userId: String): Flow<List<MediaCollection>> {
+        val query = if (isAdmin) {
+            db.collection("collections")
+        } else {
+            db.collection("collections").whereEqualTo("published", true)
+        }
+        return query.snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(MediaCollection::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedWith(compareBy<MediaCollection> { it.sortOrder }.thenByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) })
+            }
+            .catch { error -> logFlowError(error, OperationType.LIST, "collections", userId) }
+    }
+
+    suspend fun saveCollection(collection: MediaCollection): Result<String> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Non connecté"))
+        val isNew = collection.id.isBlank()
+        val docId = if (isNew) {
+            sanitizeId(collection.title.lowercase().replace(' ', '_')) + "_" + UUID.randomUUID().toString().take(6)
+        } else {
+            sanitizeId(collection.id)
+        }
+        val path = "collections/$docId"
+        return try {
+            val cleanTitle = collection.title.trim().take(80)
+            require(cleanTitle.isNotBlank()) { "Le nom de la collection est obligatoire." }
+            val cleanDescription = collection.description.trim().take(400)
+            val cleanMediaIds = collection.mediaIds.map { sanitizeId(it) }.filter { it.isNotBlank() }.distinct().take(30)
+            val safeOrder = collection.sortOrder.coerceIn(0L, 999L)
+            val docRef = db.collection("collections").document(docId)
+            if (isNew) {
+                docRef.set(
+                    mapOf(
+                        "title" to cleanTitle,
+                        "description" to cleanDescription,
+                        "mediaIds" to cleanMediaIds,
+                        "published" to collection.published,
+                        "sortOrder" to safeOrder,
+                        "ownerId" to uid,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.update(
+                    mapOf(
+                        "title" to cleanTitle,
+                        "description" to cleanDescription,
+                        "mediaIds" to cleanMediaIds,
+                        "published" to collection.published,
+                        "sortOrder" to safeOrder,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(docId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, if (isNew) OperationType.CREATE else OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCollection(collectionId: String): Result<Unit> {
+        val safeId = sanitizeId(collectionId)
+        val path = "collections/$safeId"
+        return try {
+            requireUserId()
+            db.collection("collections").document(safeId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }

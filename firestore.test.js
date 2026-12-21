@@ -60,6 +60,7 @@ test("Unauthenticated user: denied across all collections", async () => {
   await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
   await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("favorites").get());
   await assertFails(unauthDb.collection("watch_stats").get());
+  await assertFails(unauthDb.collection("collections").where("published", "==", true).get());
 });
 
 test("User profile: owner CRUD, role escalation blocked, PII isolated", async () => {
@@ -293,4 +294,57 @@ test("Favorites, History & WatchStats: strict ownership", async () => {
   );
   await assertFails(aliceDb.collection("watch_stats").get());
   await assertSucceeds(adminDb.collection("watch_stats").get());
+});
+
+test("Collections: admin manages, signed-in user reads published only", async () => {
+  const adminDb = adminContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+
+  const payload = {
+    title: "Soirée Action",
+    description: "Sélection explosive pour le week-end.",
+    mediaIds: ["film_1", "serie_2"],
+    published: true,
+    sortOrder: 1,
+    ownerId: ADMIN_UID,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  // Non-admin & spoofed admin cannot create
+  await assertFails(aliceDb.collection("collections").doc("action_night").set({ ...payload, ownerId: ALICE_UID }));
+  await assertFails(spoofedAdminContext().firestore().collection("collections").doc("action_night").set(payload));
+
+  // Invalid payloads rejected (blank title, future timestamp)
+  await assertFails(adminDb.collection("collections").doc("bad_title").set({ ...payload, title: "" }));
+  await assertFails(adminDb.collection("collections").doc("bad_ts").set({ ...payload, updatedAt: new Date(Date.now() + 60000) }));
+
+  // Admin creates published and draft collections
+  await assertSucceeds(adminDb.collection("collections").doc("action_night").set(payload));
+  await assertSucceeds(adminDb.collection("collections").doc("draft_col").set({ ...payload, title: "Brouillon", published: false }));
+
+  // Signed-in user can list published only, cannot read draft or unfiltered list
+  await assertSucceeds(aliceDb.collection("collections").where("published", "==", true).get());
+  await assertFails(aliceDb.collection("collections").get());
+  await assertFails(aliceDb.collection("collections").doc("draft_col").get());
+
+  // Admin partial update allowed, immutable ownerId mutation blocked
+  await assertSucceeds(
+    adminDb.collection("collections").doc("action_night").update({
+      title: "Soirée Action & Sci-Fi",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    adminDb.collection("collections").doc("action_night").update({
+      ownerId: ALICE_UID,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Regular user cannot update or delete; admin can delete
+  await assertFails(aliceDb.collection("collections").doc("action_night").update({ title: "Nope", updatedAt: new Date(Date.now() - 1000) }));
+  await assertFails(aliceDb.collection("collections").doc("action_night").delete());
+  await assertSucceeds(adminDb.collection("collections").doc("draft_col").delete());
 });

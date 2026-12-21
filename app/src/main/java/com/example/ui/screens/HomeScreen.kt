@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.CatalogItem
 import com.example.data.model.CineWaveGenres
 import com.example.data.model.HistoryEntry
+import com.example.data.model.MediaCollection
 import com.example.data.model.MediaType
 import com.example.ui.components.CineWaveBrandLogo
 import com.example.ui.components.ContinueWatchingCard
@@ -55,6 +56,7 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun HomeScreen(
     catalog: List<CatalogItem>,
+    collections: List<MediaCollection>,
     recommended: List<CatalogItem>,
     continueWatching: List<HistoryEntry>,
     favoriteIds: Set<String>,
@@ -238,6 +240,35 @@ fun HomeScreen(
                                     onToggleFavorite = { onToggleFavorite(item) },
                                     onClick = { onItemClick(item) }
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // Editorial Firestore collections (/collections)
+                collections.forEach { col ->
+                    val colItems = col.mediaIds.mapNotNull { id -> catalog.firstOrNull { it.id == id } }
+                    if (colItems.isNotEmpty()) {
+                        item(key = "collection_${col.id}") {
+                            Spacer(Modifier.height(22.dp))
+                            SectionHeader(
+                                title = col.title,
+                                actionLabel = "Tout voir",
+                                onActionClick = onSearchNavigate
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(colItems, key = { "col_${col.id}_${it.id}" }) { item ->
+                                    PosterCard(
+                                        item = item,
+                                        isFavorite = favoriteIds.contains(item.id),
+                                        onToggleFavorite = { onToggleFavorite(item) },
+                                        onClick = { onItemClick(item) }
+                                    )
+                                }
                             }
                         }
                     }
