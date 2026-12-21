@@ -1,4 +1,3 @@
-
 name: Build CineWave APK
 
 on:
@@ -12,9 +11,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -25,31 +21,29 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configure Android SDK
-        run: |
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager introuvable"
-            exit 1
-          fi
-
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-36"
-
+      # Install the Gradle version declared by the existing wrapper properties.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      # The repository does not currently contain gradlew or gradle-wrapper.jar.
+      # Generate them in the runner, then use the generated wrapper for the build.
+      - name: Generate Gradle Wrapper
+        run: |
+          gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+          chmod +x ./gradlew
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform
+        run: |
+          sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-37"
 
       - name: Build CineWave
-        run: |
-          if [ ! -f "./gradlew" ]; then
-            echo "Fichier gradlew introuvable à la racine"
-            exit 1
-          fi
-
-          chmod +x ./gradlew
-          ./gradlew :application:assembleDebug
+        run: ./gradlew :application:assembleDebug --stacktrace
 
       - name: Upload CineWave APK
         uses: actions/upload-artifact@v4
