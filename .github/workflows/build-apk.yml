@@ -28,12 +28,15 @@ jobs:
       - name: Configure Android SDK
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+
           if [ -z "$SDKMANAGER" ]; then
             echo "sdkmanager introuvable"
             exit 1
           fi
+
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-37"
+
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-36"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -44,6 +47,7 @@ jobs:
             echo "Fichier gradlew introuvable à la racine"
             exit 1
           fi
+
           chmod +x ./gradlew
           ./gradlew :application:assembleDebug
 
