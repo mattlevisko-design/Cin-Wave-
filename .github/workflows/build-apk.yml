@@ -43,8 +43,7 @@ jobs:
           sdkmanager "platform-tools" "platforms;android-37.0"
 
       - name: Build CineWave
-        run: ./gradlew :application:assembleDebug --stacktrace
-
+        run: ./gradlew :app:assembleDebug --stacktrace
       - name: Upload CineWave APK
         uses: actions/upload-artifact@v4
         with:
