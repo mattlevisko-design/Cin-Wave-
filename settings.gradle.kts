@@ -27,4 +27,4 @@ dependencyResolutionManagement {
 rootProject.name = "CinéWave"
 
 // The Android module directory shown in the repository is "application".
-include(":application")
+include(":app")
