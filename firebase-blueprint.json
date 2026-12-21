@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator privilege entry keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "email", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with preferences and viewing summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "bio": { "type": "string" },
+        "favoriteGenres": { "type": "array" },
+        "preferredQuality": { "type": "string", "enum": ["AUTO", "1080p", "720p", "480p", "360p"] },
+        "autoPlayNext": { "type": "boolean" },
+        "autoResume": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["USER", "ADMIN"] },
+        "totalWatchMinutes": { "type": "integer" },
+        "accountActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "role", "accountActive", "createdAt", "updatedAt"]
+    },
+    "CatalogItem": {
+      "title": "CatalogItem",
+      "description": "Authorized movie or series entry with multi-source video streams.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["MOVIE", "SERIES"] },
+        "synopsis": { "type": "string" },
+        "genres": { "type": "array" },
+        "releaseYear": { "type": "integer" },
+        "durationMinutes": { "type": "integer" },
+        "rating": { "type": "number" },
+        "ageRating": { "type": "string" },
+        "posterUrl": { "type": "string" },
+        "backdropUrl": { "type": "string" },
+        "cast": { "type": "array" },
+        "director": { "type": "string" },
+        "language": { "type": "string" },
+        "videoSources": { "type": "array" },
+        "featured": { "type": "boolean" },
+        "trending": { "type": "boolean" },
+        "recent": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "viewCount": { "type": "integer" },
+        "likeCount": { "type": "integer" },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "mediaType", "genres", "releaseYear", "durationMinutes", "published", "viewCount", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Episode": {
+      "title": "Episode",
+      "description": "Single episode belonging to a series in /catalog.",
+      "type": "object",
+      "properties": {
+        "seriesId": { "type": "string" },
+        "seasonNumber": { "type": "integer" },
+        "episodeNumber": { "type": "integer" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "thumbnailUrl": { "type": "string" },
+        "videoSources": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seriesId", "seasonNumber", "episodeNumber", "title", "durationMinutes", "createdAt", "updatedAt"]
+    },
+    "FavoriteItem": {
+      "title": "FavoriteItem",
+      "description": "User-saved favorite movie or series.",
+      "type": "object",
+      "properties": {
+        "mediaId": { "type": "string" },
+        "title": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["MOVIE", "SERIES"] },
+        "posterUrl": { "type": "string" },
+        "genres": { "type": "array" },
+        "releaseYear": { "type": "integer" },
+        "rating": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mediaId", "title", "mediaType", "createdAt"]
+    },
+    "HistoryEntry": {
+      "title": "HistoryEntry",
+      "description": "User viewing history and playback resume position.",
+      "type": "object",
+      "properties": {
+        "mediaId": { "type": "string" },
+        "episodeId": { "type": "string" },
+        "seasonNumber": { "type": "integer" },
+        "episodeNumber": { "type": "integer" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["MOVIE", "SERIES"] },
+        "posterUrl": { "type": "string" },
+        "genres": { "type": "array" },
+        "positionMs": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "lastSourceUrl": { "type": "string" },
+        "lastQuality": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mediaId", "title", "mediaType", "positionMs", "durationMs", "completed", "createdAt", "updatedAt"]
+    },
+    "WatchStat": {
+      "title": "WatchStat",
+      "description": "Viewing session analytics event for admin statistics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mediaId": { "type": "string" },
+        "mediaTitle": { "type": "string" },
+        "genre": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["MOVIE", "SERIES"] },
+        "minutesWatched": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "mediaId", "mediaTitle", "genre", "mediaType", "minutesWatched", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator UIDs."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and playback preferences."
+    },
+    "/users/{userId}/favorites/{mediaId}": {
+      "schema": { "$ref": "#/entities/FavoriteItem" },
+      "description": "Per-user favorites list."
+    },
+    "/users/{userId}/history/{entryId}": {
+      "schema": { "$ref": "#/entities/HistoryEntry" },
+      "description": "Per-user watch history and resume positions."
+    },
+    "/catalog/{mediaId}": {
+      "schema": { "$ref": "#/entities/CatalogItem" },
+      "description": "Authorized movie and series streaming catalog."
+    },
+    "/catalog/{mediaId}/episodes/{episodeId}": {
+      "schema": { "$ref": "#/entities/Episode" },
+      "description": "Series seasons and episodes."
+    },
+    "/watch_stats/{statId}": {
+      "schema": { "$ref": "#/entities/WatchStat" },
+      "description": "Aggregatable viewing session metrics for admin dashboard."
+    }
+  }
+}

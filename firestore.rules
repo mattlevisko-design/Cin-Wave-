@@ -1,0 +1,278 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && ('email_verified' in request.auth.token)
+        && ('email' in request.auth.token)
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'jackakoue95@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestampField(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidAdminRecord(data) {
+      return data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 160
+        && data.grantedBy is string && data.grantedBy.size() > 0 && data.grantedBy.size() <= 128
+        && isValidTimestampField(data.createdAt);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 1000))
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 300))
+        && (!('favoriteGenres' in data) || (data.favoriteGenres is list && data.favoriteGenres.size() <= 10 && (data.favoriteGenres.size() == 0 || data.favoriteGenres[0] is string)))
+        && (!('preferredQuality' in data) || (data.preferredQuality is string && data.preferredQuality in ['AUTO', '1080p', '720p', '480p', '360p']))
+        && (!('autoPlayNext' in data) || data.autoPlayNext is bool)
+        && (!('autoResume' in data) || data.autoResume is bool)
+        && data.role is string && data.role in ['USER', 'ADMIN']
+        && (!('totalWatchMinutes' in data) || (data.totalWatchMinutes is int && data.totalWatchMinutes >= 0 && data.totalWatchMinutes <= 10000000))
+        && data.accountActive is bool
+        && isValidTimestampField(data.createdAt)
+        && isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidCatalogItem(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.mediaType is string && data.mediaType in ['MOVIE', 'SERIES']
+        && (!('synopsis' in data) || (data.synopsis is string && data.synopsis.size() <= 1500))
+        && data.genres is list && data.genres.size() >= 1 && data.genres.size() <= 5 && data.genres[0] is string
+        && data.releaseYear is int && data.releaseYear >= 1900 && data.releaseYear <= 2100
+        && data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 2000
+        && (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 10))
+        && (!('ageRating' in data) || (data.ageRating is string && data.ageRating.size() <= 12))
+        && (!('posterUrl' in data) || (data.posterUrl is string && data.posterUrl.size() <= 1000))
+        && (!('backdropUrl' in data) || (data.backdropUrl is string && data.backdropUrl.size() <= 1000))
+        && (!('cast' in data) || (data.cast is list && data.cast.size() <= 15 && (data.cast.size() == 0 || data.cast[0] is string)))
+        && (!('director' in data) || (data.director is string && data.director.size() <= 120))
+        && (!('language' in data) || (data.language is string && data.language.size() <= 40))
+        && (!('videoSources' in data) || (data.videoSources is list && data.videoSources.size() <= 12 && (data.videoSources.size() == 0 || data.videoSources[0] is map)))
+        && (!('featured' in data) || data.featured is bool)
+        && (!('trending' in data) || data.trending is bool)
+        && (!('recent' in data) || data.recent is bool)
+        && data.published is bool
+        && data.viewCount is int && data.viewCount >= 0
+        && (!('likeCount' in data) || (data.likeCount is int && data.likeCount >= 0))
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && isValidTimestampField(data.createdAt)
+        && isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidEpisode(data, mediaId) {
+      return data.seriesId is string && data.seriesId == mediaId
+        && data.seasonNumber is int && data.seasonNumber >= 1 && data.seasonNumber <= 50
+        && data.episodeNumber is int && data.episodeNumber >= 1 && data.episodeNumber <= 200
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 500
+        && (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 1000))
+        && (!('videoSources' in data) || (data.videoSources is list && data.videoSources.size() <= 12 && (data.videoSources.size() == 0 || data.videoSources[0] is map)))
+        && isValidTimestampField(data.createdAt)
+        && isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidFavoriteItem(data) {
+      return data.mediaId is string && data.mediaId.size() > 0 && data.mediaId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.mediaType is string && data.mediaType in ['MOVIE', 'SERIES']
+        && (!('posterUrl' in data) || (data.posterUrl is string && data.posterUrl.size() <= 1000))
+        && (!('genres' in data) || (data.genres is list && data.genres.size() <= 5 && (data.genres.size() == 0 || data.genres[0] is string)))
+        && (!('releaseYear' in data) || (data.releaseYear is int && data.releaseYear >= 1900 && data.releaseYear <= 2100))
+        && (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 10))
+        && isValidTimestampField(data.createdAt);
+    }
+
+    function isValidHistoryEntry(data) {
+      return data.mediaId is string && data.mediaId.size() > 0 && data.mediaId.size() <= 128
+        && (!('episodeId' in data) || (data.episodeId is string && data.episodeId.size() <= 128))
+        && (!('seasonNumber' in data) || (data.seasonNumber is int && data.seasonNumber >= 0 && data.seasonNumber <= 50))
+        && (!('episodeNumber' in data) || (data.episodeNumber is int && data.episodeNumber >= 0 && data.episodeNumber <= 200))
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 160))
+        && data.mediaType is string && data.mediaType in ['MOVIE', 'SERIES']
+        && (!('posterUrl' in data) || (data.posterUrl is string && data.posterUrl.size() <= 1000))
+        && (!('genres' in data) || (data.genres is list && data.genres.size() <= 5 && (data.genres.size() == 0 || data.genres[0] is string)))
+        && data.positionMs is int && data.positionMs >= 0
+        && data.durationMs is int && data.durationMs >= 0
+        && data.completed is bool
+        && (!('lastSourceUrl' in data) || (data.lastSourceUrl is string && data.lastSourceUrl.size() <= 1500))
+        && (!('lastQuality' in data) || (data.lastQuality is string && data.lastQuality.size() <= 20))
+        && isValidTimestampField(data.createdAt)
+        && isValidTimestampField(data.updatedAt);
+    }
+
+    function isValidWatchStat(data) {
+      return data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128
+        && data.mediaId is string && data.mediaId.size() > 0 && data.mediaId.size() <= 128
+        && data.mediaTitle is string && data.mediaTitle.size() >= 1 && data.mediaTitle.size() <= 140
+        && data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 40
+        && data.mediaType is string && data.mediaType in ['MOVIE', 'SERIES']
+        && data.minutesWatched is int && data.minutesWatched >= 1 && data.minutesWatched <= 1000
+        && isValidTimestampField(data.createdAt);
+    }
+
+    // --- /admins/{adminUid} ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminUid)
+        && incoming().userId == adminUid
+        && incoming().grantedBy == request.auth.uid
+        && incoming().keys().hasAll(['userId', 'email', 'grantedBy', 'createdAt'])
+        && incoming().keys().hasOnly(['userId', 'email', 'grantedBy', 'createdAt'])
+        && isValidAdminRecord(incoming());
+      allow delete: if isAdmin() && isValidId(adminUid) && adminUid != request.auth.uid;
+    }
+
+    // --- /users/{userId} (PII Isolated) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() && isValidId(userId)
+        && isOwner(userId)
+        && incoming().userId == userId
+        && (incoming().role == 'USER' || isAdmin())
+        && incoming().accountActive == true
+        && incoming().keys().hasAll(['userId', 'displayName', 'role', 'accountActive', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['userId', 'displayName', 'email', 'avatarUrl', 'bio', 'favoriteGenres', 'preferredQuality', 'autoPlayNext', 'autoResume', 'role', 'totalWatchMinutes', 'accountActive', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().accountActive == existing().accountActive
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarUrl', 'bio', 'favoriteGenres', 'preferredQuality', 'autoPlayNext', 'autoResume', 'totalWatchMinutes', 'updatedAt'])) ||
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarUrl', 'bio', 'favoriteGenres', 'preferredQuality', 'autoPlayNext', 'autoResume', 'role', 'accountActive', 'totalWatchMinutes', 'updatedAt']))
+        );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- /users/{userId}/favorites/{mediaId} ---
+      match /favorites/{mediaId} {
+        allow get: if isOwner(userId) && isValidId(mediaId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(mediaId)
+          && incoming().mediaId == mediaId
+          && incoming().keys().hasAll(['mediaId', 'title', 'mediaType', 'createdAt'])
+          && incoming().keys().hasOnly(['mediaId', 'title', 'mediaType', 'posterUrl', 'genres', 'releaseYear', 'rating', 'createdAt'])
+          && isValidFavoriteItem(incoming());
+        allow delete: if isOwner(userId) && isValidId(mediaId);
+      }
+
+      // --- /users/{userId}/history/{entryId} ---
+      match /history/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(entryId)
+          && incoming().keys().hasAll(['mediaId', 'title', 'mediaType', 'positionMs', 'durationMs', 'completed', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['mediaId', 'episodeId', 'seasonNumber', 'episodeNumber', 'title', 'subtitle', 'mediaType', 'posterUrl', 'genres', 'positionMs', 'durationMs', 'completed', 'lastSourceUrl', 'lastQuality', 'createdAt', 'updatedAt'])
+          && isValidHistoryEntry(incoming());
+        allow update: if isOwner(userId) && isValidId(entryId)
+          && isValidHistoryEntry(incoming())
+          && incoming().mediaId == existing().mediaId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['episodeId', 'seasonNumber', 'episodeNumber', 'title', 'subtitle', 'posterUrl', 'genres', 'positionMs', 'durationMs', 'completed', 'lastSourceUrl', 'lastQuality', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+    }
+
+    // --- /catalog/{mediaId} ---
+    match /catalog/{mediaId} {
+      allow get: if isSignedIn() && isValidId(mediaId) && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (existing().published == true || isAdmin());
+
+      allow create: if isAdmin() && isValidId(mediaId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().keys().hasAll(['title', 'mediaType', 'genres', 'releaseYear', 'durationMinutes', 'published', 'viewCount', 'ownerId', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['title', 'mediaType', 'synopsis', 'genres', 'releaseYear', 'durationMinutes', 'rating', 'ageRating', 'posterUrl', 'backdropUrl', 'cast', 'director', 'language', 'videoSources', 'featured', 'trending', 'recent', 'published', 'viewCount', 'likeCount', 'ownerId', 'createdAt', 'updatedAt'])
+        && isValidCatalogItem(incoming());
+
+      allow update: if isSignedIn() && isValidId(mediaId)
+        && isValidCatalogItem(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mediaType', 'synopsis', 'genres', 'releaseYear', 'durationMinutes', 'rating', 'ageRating', 'posterUrl', 'backdropUrl', 'cast', 'director', 'language', 'videoSources', 'featured', 'trending', 'recent', 'published', 'viewCount', 'likeCount', 'updatedAt'])) ||
+          (existing().published == true
+            && incoming().viewCount == existing().viewCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['viewCount', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(mediaId);
+
+      // --- /catalog/{mediaId}/episodes/{episodeId} ---
+      match /episodes/{episodeId} {
+        allow get: if isSignedIn() && isValidId(mediaId) && isValidId(episodeId);
+        allow list: if isSignedIn() && isValidId(mediaId);
+        allow create: if isAdmin() && isValidId(mediaId) && isValidId(episodeId)
+          && incoming().keys().hasAll(['seriesId', 'seasonNumber', 'episodeNumber', 'title', 'durationMinutes', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['seriesId', 'seasonNumber', 'episodeNumber', 'title', 'description', 'durationMinutes', 'thumbnailUrl', 'videoSources', 'createdAt', 'updatedAt'])
+          && isValidEpisode(incoming(), mediaId);
+        allow update: if isAdmin() && isValidId(mediaId) && isValidId(episodeId)
+          && isValidEpisode(incoming(), mediaId)
+          && incoming().seriesId == existing().seriesId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['seasonNumber', 'episodeNumber', 'title', 'description', 'durationMinutes', 'thumbnailUrl', 'videoSources', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(mediaId) && isValidId(episodeId);
+      }
+    }
+
+    // --- /watch_stats/{statId} ---
+    match /watch_stats/{statId} {
+      allow get: if isSignedIn() && isValidId(statId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(statId)
+        && incoming().userId == request.auth.uid
+        && incoming().keys().hasAll(['userId', 'mediaId', 'mediaTitle', 'genre', 'mediaType', 'minutesWatched', 'createdAt'])
+        && incoming().keys().hasOnly(['userId', 'mediaId', 'mediaTitle', 'genre', 'mediaType', 'minutesWatched', 'createdAt'])
+        && isValidWatchStat(incoming());
+      allow delete: if isAdmin() && isValidId(statId);
+    }
+  }
+}

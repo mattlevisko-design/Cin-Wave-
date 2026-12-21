@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">CinéWave</string>
+    <string name="tagline">Cinéma &amp; séries en haute définition</string>
+    <string name="auth_subtitle">Retrouvez vos favoris, reprenez votre lecture sur tous vos appareils et découvrez des œuvres originales autorisées.</string>
+    <string name="sign_in_google">Continuer avec Google</string>
+    <string name="nav_home">Accueil</string>
+    <string name="nav_search">Explorer</string>
+    <string name="nav_favorites">Favoris</string>
+    <string name="nav_profile">Profil</string>
+    <string name="nav_admin">Admin</string>
+    <string name="section_continue_watching">Continuer à regarder</string>
+    <string name="section_trending">Tendances &amp; Nouveautés</string>
+    <string name="section_recommended">Recommandé pour vous</string>
+    <string name="section_popular">Populaires sur CinéWave</string>
+    <string name="action_watch">Regarder</string>
+    <string name="action_resume">Reprendre</string>
+    <string name="action_details">Détails</string>
+    <string name="action_add_favorite">Ma liste</string>
+    <string name="action_in_favorites">Dans ma liste</string>
+    <string name="action_sign_out">Se déconnecter</string>
+    <string name="search_placeholder">Rechercher un film, une série, un genre…</string>
+    <string name="player_error_generic">Impossible de lire cette source vidéo. Vérifiez le lien ou choisissez une autre source.</string>
+    <string name="player_next_episode">Épisode suivant</string>
+    <string name="cd_poster">Affiche de %1$s</string>
+    <string name="cd_back">Retour</string>
+    <string name="cd_play">Lire</string>
+    <string name="cd_pause">Mettre en pause</string>
+    <string name="cd_fullscreen">Plein écran</string>
+    <string name="cd_exit_fullscreen">Quitter le plein écran</string>
+    <string name="cd_volume">Volume</string>
+    <string name="cd_settings">Qualité et sources</string>
+</resources>
