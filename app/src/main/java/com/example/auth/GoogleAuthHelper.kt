@@ -175,24 +175,29 @@ fun onGoogleSignInClicked(
             Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
             val msg = e.message.orEmpty()
             val sha1 = getAppSigningSha1(activity)
+            val shaSuffix = if (sha1 != null) "\nSHA-1 de cet APK : $sha1" else ""
             val looksLikeConfigError = msg.contains("developer", ignoreCase = true) ||
                 msg.contains("28444") ||
                 msg.contains("28436") ||
                 msg.contains("10:") ||
                 msg.contains("sha", ignoreCase = true)
             val hasMismatchedSha1 = sha1 != null && !sha1.equals(REGISTERED_DEBUG_SHA1, ignoreCase = true)
+            val detail = msg.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
             when {
                 looksLikeConfigError -> {
-                    val shaSuffix = if (sha1 != null) " SHA-1 de cet APK : $sha1" else ""
-                    onAuthError("Erreur de configuration Google Sign-In (certificat SHA / OAuth non reconnu).$shaSuffix")
+                    onAuthError(
+                        "Erreur de configuration Google Sign-In (certificat SHA / OAuth non reconnu)$detail.$shaSuffix"
+                    )
                 }
                 hasMismatchedSha1 -> {
                     onAuthError(
-                        "Connexion Google refusée ou annulée : la signature SHA-1 de cet APK ($sha1) ne correspond pas à la clé enregistrée dans Firebase. Recompilez avec le keystore d'origine ou ajoutez ce SHA-1 dans la console Firebase."
+                        "Connexion Google refusée ou annulée$detail : la signature SHA-1 de cet APK ($sha1) ne correspond pas à la clé enregistrée dans Firebase ($REGISTERED_DEBUG_SHA1)."
                     )
                 }
                 else -> {
-                    onAuthCancelled()
+                    onAuthError(
+                        "Connexion Google annulée ou refusée$detail. Vérifiez votre compte Google, les services Google Play et l'empreinte enregistrée dans Firebase.$shaSuffix"
+                    )
                 }
             }
         } catch (e: CancellationException) {
